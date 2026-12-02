@@ -1,0 +1,27 @@
+-- SPDX-License-Identifier: MIT
+-- Example schema of m2play-admit for YOUR OWN account store. Copy it, change the table and column names,
+-- and keep the three sections (a line "-- @name" starts a section; other "--" lines are comments).
+--
+-- Placeholders, filled by m2play-admit:
+--   {{login}}          guest login: "o" and 1-14 lowercase letters or digits (checked, safe inside quotes)
+--   {{password_hash}}  hash of the password in the form given by "@hash" below (hex text, safe inside quotes)
+--   {{social_id}}      7 random digits, for stores that require a second secret
+--
+-- Hash forms: mysql41 ('*' + capitals, MariaDB PASSWORD()), sha1, sha256, md5 (lowercase hex).
+-- @hash sha256
+
+-- @create
+-- Insert the guest unless the login exists, then print the number of rows made: 1 = created, 0 = taken.
+-- The program refuses to continue when the last printed value is not 1.
+INSERT INTO mygame.users (name, pass_sha256, banned)
+  SELECT '{{login}}', '{{password_hash}}', 0 FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM mygame.users WHERE name = '{{login}}');
+SELECT ROW_COUNT();
+
+-- @renew
+-- Called when a guest login already made by this program joins again: set the password, unlock.
+UPDATE mygame.users SET pass_sha256 = '{{password_hash}}', banned = 0 WHERE name = '{{login}}';
+
+-- @revoke
+-- Called at the end of the session: lock the account so the password no longer works.
+UPDATE mygame.users SET banned = 1 WHERE name = '{{login}}';

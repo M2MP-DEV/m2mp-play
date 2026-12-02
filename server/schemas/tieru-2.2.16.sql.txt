@@ -1,0 +1,22 @@
+-- SPDX-License-Identifier: MIT
+-- Schema of m2play-admit for the 2.2.16 account table: account.account(login, password, social_id, status).
+-- Placeholders: {{login}} (checked: o + 1-14 lowercase letters or digits), {{password_hash}}, {{social_id}} (7 digits).
+-- Run as an account that may write account.account. The password itself never reaches the SQL.
+--
+-- @hash mysql41
+-- mysql41 is what MariaDB's PASSWORD() returns ('*' + 40 capitals), the hash 2.2.16 compares at login.
+
+-- @create
+-- Makes the guest unless the login exists; the last line must print 1 (created) or 0 (login taken).
+INSERT INTO account.account (login, password, social_id, status)
+  SELECT '{{login}}', '{{password_hash}}', '{{social_id}}', 'OK' FROM DUAL
+  WHERE NOT EXISTS (SELECT 1 FROM account.account WHERE login = '{{login}}');
+SELECT ROW_COUNT();
+
+-- @renew
+-- The guest joins again: new password, unlocked.
+UPDATE account.account SET `password` = '{{password_hash}}', status = 'OK' WHERE login = '{{login}}';
+
+-- @revoke
+-- The session ended: lock the account.
+UPDATE account.account SET status = 'BLOCK' WHERE login = '{{login}}';

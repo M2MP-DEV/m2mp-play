@@ -1,0 +1,129 @@
+-- SPDX-License-Identifier: MIT
+-- Matchmaking service: tables for MySQL/MariaDB (web space), the same as schema.sqlite.sql.txt;
+-- change both together. Apply once with the installer of your deployment or by hand (phpMyAdmin).
+-- Without "CREATE INDEX IF NOT EXISTS" (not known to MySQL 8); identifiers are random values, no counters.
+CREATE TABLE IF NOT EXISTS account (
+  id VARCHAR(32) PRIMARY KEY,
+  handle VARCHAR(24) NOT NULL,
+  handle_lc VARCHAR(24) NOT NULL UNIQUE,
+  pub_sign VARCHAR(64) NOT NULL UNIQUE,
+  created_at BIGINT NOT NULL,
+  last_seen BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS friend (
+  a VARCHAR(32) NOT NULL,
+  b VARCHAR(32) NOT NULL,
+  state VARCHAR(10) NOT NULL,
+  requested_by VARCHAR(32) NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (a, b),
+  INDEX friend_b (b)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS block (
+  owner VARCHAR(32) NOT NULL,
+  target VARCHAR(32) NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (owner, target)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS lobby (
+  id VARCHAR(32) PRIMARY KEY,
+  owner VARCHAR(32) NOT NULL UNIQUE,
+  name VARCHAR(64) NOT NULL,
+  visibility VARCHAR(8) NOT NULL,
+  max_players BIGINT NOT NULL,
+  players BIGINT NOT NULL,
+  game_version VARCHAR(32) NOT NULL,
+  created_at BIGINT NOT NULL,
+  heartbeat_at BIGINT NOT NULL,
+  INDEX lobby_vis (visibility, heartbeat_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS invite (
+  code_hash VARCHAR(64) PRIMARY KEY,
+  lobby_id VARCHAR(32) NOT NULL,
+  for_account VARCHAR(32) NULL,
+  uses_left BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  created_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS join_req (
+  id VARCHAR(32) PRIMARY KEY,
+  lobby_id VARCHAR(32) NOT NULL,
+  guest VARCHAR(32) NOT NULL,
+  guest_box VARCHAR(64) NOT NULL,
+  via VARCHAR(8) NOT NULL,
+  state VARCHAR(10) NOT NULL,
+  answer TEXT NULL,
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  INDEX join_req_lobby (lobby_id, state)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS nonce (
+  k VARCHAR(64) PRIMARY KEY,
+  expires_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS rate (
+  k VARCHAR(64) PRIMARY KEY,
+  window_start BIGINT NOT NULL,
+  n BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS transfer_lock (
+  char_uid VARCHAR(64) PRIMARY KEY,
+  home_key VARCHAR(64) NOT NULL,
+  version BIGINT NOT NULL,
+  state VARCHAR(8) NOT NULL,
+  away_fp VARCHAR(64) NULL,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS relay_channel (
+  id VARCHAR(32) PRIMARY KEY,
+  lobby_id VARCHAR(32) NOT NULL,
+  host VARCHAR(32) NOT NULL,
+  guest VARCHAR(32) NOT NULL,
+  last_h2c BIGINT NOT NULL DEFAULT 0,
+  last_c2h BIGINT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS relay_msg (
+  channel VARCHAR(32) NOT NULL,
+  dir VARCHAR(3) NOT NULL,
+  seq BIGINT NOT NULL,
+  body MEDIUMTEXT NOT NULL,
+  created_at BIGINT NOT NULL,
+  PRIMARY KEY (channel, dir, seq)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+-- Character transfers; the service also creates this table itself
+CREATE TABLE IF NOT EXISTS transfer_code (
+  id VARCHAR(32) PRIMARY KEY,
+  code_hash VARCHAR(64) NOT NULL UNIQUE,
+  target VARCHAR(32) NOT NULL,
+  mode VARCHAR(8) NOT NULL,
+  char_lc VARCHAR(32) NOT NULL,
+  expires_at BIGINT NOT NULL,
+  reserved_by VARCHAR(32) NULL,
+  reserved_until BIGINT NOT NULL DEFAULT 0,
+  used BIGINT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS transfer (
+  id VARCHAR(32) PRIMARY KEY,
+  char_uid VARCHAR(64) NOT NULL,
+  kind VARCHAR(8) NOT NULL,
+  mode VARCHAR(8) NOT NULL,
+  sender VARCHAR(32) NOT NULL,
+  recipient VARCHAR(32) NOT NULL,
+  sender_key VARCHAR(64) NOT NULL,
+  recipient_key VARCHAR(64) NOT NULL,
+  version BIGINT NOT NULL,
+  state VARCHAR(12) NOT NULL,
+  package MEDIUMTEXT NULL,
+  pkg_hash VARCHAR(64) NOT NULL,
+  code_id VARCHAR(32) NULL,
+  reason VARCHAR(32) NULL,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS transfer_recall (
+  char_uid VARCHAR(64) PRIMARY KEY,
+  requested_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

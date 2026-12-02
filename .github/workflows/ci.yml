@@ -1,0 +1,66 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  # Linux and macOS: everything in tests/run_all.sh (companion with a local service, server admit, client windows,
+  # service unit tests, secure tunnel with the library built from secure/), then the C++ tests of secure/.
+  unix:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: sodium, pdo_sqlite
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsodium-dev pkg-config
+      - if: runner.os == 'macOS'
+        run: brew install libsodium pkgconf
+      - run: bash tests/run_all.sh
+      - run: cmake -S secure -B build
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+  # Windows: the player side (companion and client windows). The service and the server admit run on Linux hosts;
+  # the secure library on Windows is built with the libsodium of the host build (M2PLAY_SODIUM_DIR, secure/README.md).
+  windows:
+    runs-on: windows-latest
+    env:
+      M2PLAY_SERVICE_DIR: ${{ github.workspace }}/no-service
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -I -m unittest discover -v -s companion/tests -p "test_*.py"
+      - run: python -I client/tests/test_windows.py
+  service:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.2", "8.3"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: sodium, pdo_sqlite
+      - run: for f in $(git ls-files '*.php'); do php -l "$f" || exit 1; done
+      - run: php service/tests/service_test.php
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m compileall -q companion client secure/python && python -m py_compile server/m2play-admit
+      - run: for f in $(git ls-files '*.sh' examples/admit-example.sh); do bash -n "$f" || exit 1; done

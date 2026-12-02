@@ -1,0 +1,23 @@
+# systemd unit for the host companion. Copy to /etc/systemd/system/, adjust the paths, the user and the
+# admit command, then: systemctl daemon-reload && systemctl enable --now m2play-companion
+[Unit]
+Description=m2play host companion (invites, guests, tunnel)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=m2play
+WorkingDirectory=/opt/m2play
+ExecStart=/usr/bin/python3 /opt/m2play/companion/m2play_companion.py run --data-dir /var/lib/m2play --admit cmd:/opt/m2play/server/m2play-admit
+Restart=on-failure
+RestartSec=15
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/m2play
+
+[Install]
+WantedBy=multi-user.target

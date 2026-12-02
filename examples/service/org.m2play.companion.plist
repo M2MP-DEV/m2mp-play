@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd agent for the host companion. Copy to ~/Library/LaunchAgents/, adjust the paths and the admit
+     command, then: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.m2play.companion.plist -->
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>org.m2play.companion</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/python3</string>
+		<string>/opt/m2play/companion/m2play_companion.py</string>
+		<string>run</string>
+		<string>--data-dir</string><string>/usr/local/var/m2play</string>
+		<string>--admit</string><string>cmd:/opt/m2play/server/m2play-admit</string>
+	</array>
+	<key>WorkingDirectory</key><string>/opt/m2play</string>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+	<key>ThrottleInterval</key><integer>15</integer>
+	<key>Umask</key><integer>63</integer>
+	<key>StandardErrorPath</key><string>/usr/local/var/m2play/companion.log</string>
+</dict>
+</plist>

@@ -1,0 +1,5 @@
+# Defaults of the online companion (copy to online-service.cfg next to m2play_companion.py).
+# The address of the matchmaking service is configuration only, never in code.
+service_url=https://matchmaking.example.org
+# Public key of the service (64 hex characters); printed by tools/keygen.php.
+service_key=

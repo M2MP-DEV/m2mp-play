@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 M2MP and contributors
+"""m2play-admit: the admit program of the host companion for SQL account stores (docs/admit-contract.md).
+
+  m2play-admit [options] admit <login>     password on stdin: create or renew the guest account
+  m2play-admit [options] revoke <login>    lock the guest account again
+
+Options (each also as an environment variable, because the companion calls the program without arguments):
+  --via stackctl[:<stack.toml>]   SQL through `stackctl db sql` of m2native         M2PLAY_ADMIT_VIA
+  --via cmd:<program>             SQL on the stdin of any program (a database client with its own login)
+  --via docker:<container>        SQL through `docker exec` into a MariaDB container
+  --schema <file>                 SQL of the account store (server/schemas/)         M2PLAY_ADMIT_SCHEMA
+  --guests <file>                 logins this program made (default ./m2play-guests.txt)   M2PLAY_ADMIT_GUESTS
+
+Only logins listed in the guests file are ever changed. The password never appears on a command line or in a
+message: the SQL receives its hash only, and the SQL itself travels on the runner's stdin. Output of the runner is
+read for the row count and not shown. M2PLAY_ADMIT_DEBUG=1 shows the runner's error text.
+"""
+import hashlib
+import os
+import re
+import secrets
+import shlex
+import shutil
+import subprocess
+import sys
+
+LOGIN_RE = re.compile(r"o[a-z0-9]{1,14}")
+PASSWORD_RE = re.compile(r"[A-Za-z0-9]{6,64}")
+CONTAINER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+SECTION_RE = re.compile(r"^--\s*@(\w+)\s*(.*?)\s*$")
+PLACEHOLDER_RE = re.compile(r"\{\{(\w+)\}\}")
+TIMEOUT = 20
+HASHES = ("mysql41", "sha1", "sha256", "md5")
+
+
+class AdmitError(Exception):
+    pass
+
+
+def password_hash(kind, password):
+    raw = password.encode()
+    if kind == "mysql41":   # what MariaDB's PASSWORD() returns: '*' + SHA1(SHA1(password)) in capitals
+        return "*" + hashlib.sha1(hashlib.sha1(raw).digest()).hexdigest().upper()
+    if kind in ("sha1", "sha256", "md5"):
+        return hashlib.new(kind, raw).hexdigest()
+    raise AdmitError("unknown hash " + kind)
+
+
+def load_schema(path):
+    """{'hash': kind, 'create': text, 'renew': text, 'revoke': text} from a schema file with `-- @name` lines."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError as e:
+        raise AdmitError("cannot read the schema: %s" % e.strerror)
+    schema, current = {"hash": "mysql41"}, None
+    for line in lines:
+        m = SECTION_RE.match(line)
+        if m:
+            name, value = m.groups()
+            if name == "hash":
+                if value not in HASHES:
+                    raise AdmitError("schema: hash must be one of " + ", ".join(HASHES))
+                schema["hash"], current = value, None
+            elif name in ("create", "renew", "revoke"):
+                current = name
+                schema[current] = ""
+            else:
+                raise AdmitError("schema: unknown section @" + name)
+        elif current:
+            schema[current] += line + "\n"
+    for name in ("create", "renew", "revoke"):
+        if not schema.get(name, "").strip():
+            raise AdmitError("schema: section @%s is missing" % name)
+    return schema
+
+
+def render(text, values):
+    def fill(m):
+        if m.group(1) not in values:
+            raise AdmitError("schema: unknown placeholder {{%s}}" % m.group(1))
+        return values[m.group(1)]
+    return PLACEHOLDER_RE.sub(fill, text)
+
+
+# ---- SQL runners: take the SQL text, return the result rows as text --------------------------------------------
+
+class Runner:
+    def __init__(self, command):
+        self.command = command
+
+    def run(self, sql):
+        try:
+            r = subprocess.run(self.command, input=sql.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=TIMEOUT)
+        except FileNotFoundError:
+            raise AdmitError("runner not found: " + self.command[0])
+        except subprocess.TimeoutExpired:
+            raise AdmitError("the database did not answer in %d seconds" % TIMEOUT)
+        if r.returncode != 0:
+            detail = ""
+            if os.environ.get("M2PLAY_ADMIT_DEBUG"):
+                detail = ": " + r.stderr.decode(errors="replace").strip()[:300]
+            raise AdmitError("the database refused (code %d)%s" % (r.returncode, detail))
+        return r.stdout.decode(errors="replace")
+
+
+DOCKER_SCRIPT = ('P="$MARIADB_ROOT_PASSWORD"; [ -n "$P" ] || P="$(cat "${MARIADB_ROOT_PASSWORD_FILE:-/dev/null}" 2>/dev/null)"; '
+                 'MYSQL_PWD="$P" exec mariadb -uroot -N -B')
+
+
+def make_runner(via):
+    kind, _, arg = (via or "").partition(":")
+    if kind == "stackctl":
+        tool = os.environ.get("M2PLAY_STACKCTL") or shutil.which("stackctl")
+        if not tool:
+            raise AdmitError("stackctl not found (put it on PATH or set M2PLAY_STACKCTL)")
+        return Runner([tool] + (["-c", arg] if arg else []) + ["db", "sql"])
+    if kind == "cmd":
+        command = shlex.split(arg)
+        if not command:
+            raise AdmitError("--via cmd: needs a program")
+        return Runner(command)
+    if kind == "docker":
+        if not CONTAINER_RE.fullmatch(arg):
+            raise AdmitError("bad container name")
+        return Runner(["docker", "exec", "-i", arg, "sh", "-c", DOCKER_SCRIPT])
+    raise AdmitError("--via must be stackctl[:<stack.toml>], cmd:<program> or docker:<container>")
+
+
+# ---- guests list --------------------------------------------------------------------------------------------------
+
+def read_guests(path):
+    try:
+        with open(path) as f:
+            return {l.strip() for l in f}
+    except FileNotFoundError:
+        return set()
+
+
+def add_guest(path, login):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a") as f:
+        f.write(login + "\n")
+
+
+# ---- the two actions ----------------------------------------------------------------------------------------------
+
+def admit(runner, schema, guests_file, login, password):
+    if not PASSWORD_RE.fullmatch(password):
+        raise AdmitError("bad password")
+    values = {"login": login, "password_hash": password_hash(schema["hash"], password),
+              "social_id": "%07d" % secrets.randbelow(10000000)}
+    if login in read_guests(guests_file):
+        runner.run(render(schema["renew"], values))
+        return
+    out = runner.run(render(schema["create"], values)).split()
+    if out[-1:] != ["1"]:
+        raise AdmitError("login taken")
+    add_guest(guests_file, login)
+
+
+def revoke(runner, schema, guests_file, login):
+    if login in read_guests(guests_file):
+        runner.run(render(schema["revoke"], {"login": login, "password_hash": "", "social_id": ""}))
+
+
+def main(argv):
+    opts = {"via": os.environ.get("M2PLAY_ADMIT_VIA", ""), "schema": os.environ.get("M2PLAY_ADMIT_SCHEMA", ""),
+            "guests": os.environ.get("M2PLAY_ADMIT_GUESTS", "./m2play-guests.txt")}
+    rest = list(argv)
+    while rest and rest[0].startswith("--"):
+        name = rest.pop(0)[2:]
+        if name not in opts or not rest:
+            sys.stderr.write(__doc__.split("\n\n")[0] + "\n")
+            return 2
+        opts[name] = rest.pop(0)
+    if len(rest) != 2 or rest[0] not in ("admit", "revoke"):
+        sys.stderr.write("usage: m2play-admit [--via ...] [--schema FILE] [--guests FILE] admit|revoke <login>\n")
+        return 2
+    action, login = rest
+    try:
+        if not LOGIN_RE.fullmatch(login):
+            raise AdmitError("bad login")
+        if not opts["schema"]:
+            raise AdmitError("no schema (--schema or M2PLAY_ADMIT_SCHEMA)")
+        schema = load_schema(opts["schema"])
+        runner = make_runner(opts["via"])
+        if action == "admit":
+            admit(runner, schema, opts["guests"], login, sys.stdin.readline().strip())
+        else:
+            revoke(runner, schema, opts["guests"], login)
+    except AdmitError as e:
+        sys.stderr.write("m2play-admit: %s\n" % e)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
