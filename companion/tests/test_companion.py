@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -28,7 +29,10 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 SERVICE_DIR = os.environ.get("M2PLAY_SERVICE_DIR") or os.path.join(os.path.dirname(REPO), "service")
 START_LOCAL = os.path.join(SERVICE_DIR, "tools", "start-local.sh")
+if os.name == "nt":   # start-local.sh and the pkill clean-up are POSIX only: the service parts are not run on Windows
+    START_LOCAL = os.path.join(SERVICE_DIR, "tools", "start-local.sh-not-on-windows")
 import m2play_companion as mo  # noqa: E402
+import m2play_net as net  # noqa: E402
 sys.path.insert(0, HERE)
 from service_helper import stop_services  # noqa: E402
 
@@ -40,6 +44,20 @@ def check(cond, what):
     print(("ok   " if cond else "FAIL ") + what)
     if not cond:
         FAILS.append(what)
+
+
+def free_game_ports():
+    """An auth port and the channel block after it (net.game_ports) on which nothing listens here. Fixed numbers
+    collide with a game server running on the same machine: the host reports its ports and the guest's tunnel
+    cannot listen on them."""
+    for _ in range(50):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            base = s.getsockname()[1]
+        ports = net.game_ports(base, base + 1)
+        if ports[-1] < 65536 and not net.listening_ports("127.0.0.1", ports, timeout=0.05):
+            return base, base + 1
+    raise RuntimeError("no free block of game ports on 127.0.0.1")
 
 
 def expect_error(fn, code, what):
@@ -131,7 +149,8 @@ def main():
             pass
         args = A()
         args.data_dir, args.client_dir, args.admit = host_dir, os.path.join(tmp, "host-client"), "test"
-        args.address, args.auth_port, args.channel_port, args.fp, args.fp_from_log = "198.51.100.54", 21000, 23000, "0123456789abcdef0123456789abcdef", ""
+        auth_port, channel_port = free_game_ports()
+        args.address, args.auth_port, args.channel_port, args.fp, args.fp_from_log = "198.51.100.54", auth_port, channel_port, "0123456789abcdef0123456789abcdef", ""
         args.game_host, args.tunnel_port, args.lan_port, args.listen_host = "127.0.0.1", 0, 0, "127.0.0.1"
         args.no_portmap, args.no_relay, args.gateway, args.ssdp = True, True, "", ""
         args.insecure_lan = True   # this test covers matchmaking and relay; the secure tunnel has its own tests
@@ -157,7 +176,7 @@ def main():
         doc = mo.join(friend, lobby_id=lid, wait=20, poll=0.3)
         name = mo.write_client_server(fclient, doc)
         cands = doc.get("tunnel", {}).get("candidates", [])
-        check(cands and cands[0]["host"] == "198.51.100.54" and doc["auth"] == 21000 and doc["login"].startswith("ofriendfred"), "friend got sealed answer (address, ports, login)")
+        check(cands and cands[0]["host"] == "198.51.100.54" and doc["auth"] == auth_port and doc["login"].startswith("ofriendfred"), "friend got sealed answer (address, ports, login)")
         coop = mo.read_kv(os.path.join(fclient, "coop.cfg"))
         check(coop.get("host") == "127.0.0.1" and name == "Anna's world", "coop.cfg written (local tunnel)")
         with open(os.path.join(fclient, "known_servers.txt")) as f:
@@ -188,7 +207,7 @@ def main():
         gclient = os.path.join(tmp, "guest-client")
         gargs = A()
         gargs.data_dir, gargs.client_dir, gargs.admit = guest_dir, gclient, ""
-        gargs.address, gargs.auth_port, gargs.channel_port, gargs.fp, gargs.fp_from_log = "", 21000, 23000, "", ""
+        gargs.address, gargs.auth_port, gargs.channel_port, gargs.fp, gargs.fp_from_log = "", auth_port, channel_port, "", ""
         gargs.game_host, gargs.tunnel_port, gargs.lan_port, gargs.listen_host = "127.0.0.1", 0, 0, "127.0.0.1"
         gargs.no_portmap, gargs.no_relay, gargs.gateway, gargs.ssdp = True, True, "", ""
         gargs.insecure_lan = True

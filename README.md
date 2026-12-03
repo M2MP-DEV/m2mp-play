@@ -17,14 +17,14 @@ Join a friend's world without port forwarding: an invitation service, a companio
 
 ## Status
 
-Version 0.1.0 (pre-release). Play Together works without changes to the game engine: the client connects to
+Version 0.1.1 (pre-release). Play Together works without changes to the game engine: the client connects to
 127.0.0.1 and the companion carries the traffic. The in-game windows and the three optional engine hooks are described in
 `docs/integrate-play-together.md`.
 
 ## Related project
 
-M2MP – Native MultiOS (repository `m2mp-native-multios`, upcoming under [M2MP-DEV](https://github.com/M2MP-DEV)) provides
-the server tooling that Play Together builds on. The first working component of that project is `stackctl`.
+[M2MP – Native MultiOS](https://github.com/M2MP-DEV/m2mp-native-multios) (repository `m2mp-native-multios`) provides the
+server tooling that Play Together builds on, including the stack supervisor `stackctl`.
 
 ## Licence
 

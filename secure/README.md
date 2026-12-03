@@ -31,7 +31,7 @@ server and the companion tool, and it is tested without a network.
 ## Build and test
 
 ```
-cmake -S extern/m2play/secure -B build/secure
+cmake -S secure -B build/secure
 cmake --build build/secure
 ctest --test-dir build/secure --output-on-failure
 ```
@@ -41,7 +41,7 @@ ctest --test-dir build/secure --output-on-failure
 ```
 M2PLAY_SECURE_LIB=build/secure/libm2play_secure_c.dylib \
 M2PLAY_SECURE_PEER=build/secure/m2play_secure_interop_peer \
-python3 extern/m2play/secure/python/test_m2play_secure.py
+python3 secure/python/test_m2play_secure.py
 ```
 
 (`.so` on Linux, `m2play_secure_c.dll` on Windows.)
@@ -67,12 +67,11 @@ then in `build/secure`. `feed()` raises `SecureError` on a forged or replayed fr
 ## Use from C++ in another project
 
 ```cmake
-add_subdirectory(extern/m2play/secure)
+add_subdirectory(<path to m2mp-play>/secure)
 target_link_libraries(my_target PRIVATE m2mp::secure)
 ```
 
-The M2MP client and server build against this folder. The old path `shared/m2mp_secure` only holds forwarding
-files for project files that still name it.
+The M2MP client and server build against this folder.
 
 ## Status
 

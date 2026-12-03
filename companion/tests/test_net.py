@@ -32,6 +32,8 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 SERVICE_DIR = os.environ.get("M2PLAY_SERVICE_DIR") or os.path.join(os.path.dirname(REPO), "service")
 START_LOCAL = os.path.join(SERVICE_DIR, "tools", "start-local.sh")
+if os.name == "nt":   # start-local.sh and the pkill clean-up are POSIX only: the service parts are not run on Windows
+    START_LOCAL = os.path.join(SERVICE_DIR, "tools", "start-local.sh-not-on-windows")
 import m2play_companion as mo  # noqa: E402
 import m2play_net as net  # noqa: E402
 sys.path.insert(0, HERE)

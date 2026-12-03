@@ -28,6 +28,18 @@ exit 0
 """
 
 
+FAKE_RUNNER_PY = """import os, sys
+with open(os.environ["FAKE_LOG"], "ab") as log:
+    log.write(("ARGS " + " ".join(sys.argv[1:]) + "\\n").encode())
+    log.write(sys.stdin.buffer.read())
+    log.write(b"-----\\n")
+if os.environ.get("FAKE_FAIL"):
+    sys.exit(3)
+print(os.environ.get("FAKE_ANSWER", "1"))
+"""
+WINDOWS = os.name == "nt"
+
+
 class AdmitTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -40,6 +52,13 @@ class AdmitTests(unittest.TestCase):
         folder = folder or self.dir
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, name)
+        if WINDOWS:   # no #! lines: a Python script behind a .cmd wrapper stands in for the shell script
+            with open(path + ".py", "w") as f:
+                f.write(FAKE_RUNNER_PY)
+            path += ".cmd"
+            with open(path, "w") as f:
+                f.write('@"%s" "%s.py" %%*\r\n' % (sys.executable, path[:-4]))
+            return path
         with open(path, "w") as f:
             f.write(FAKE_RUNNER)
         os.chmod(path, 0o755)
@@ -47,7 +66,7 @@ class AdmitTests(unittest.TestCase):
 
     def run_admit(self, *args, stdin="", env=None, schema=TIERU):
         e = dict(os.environ, FAKE_LOG=self.log, **(env or {}))
-        cmd = [sys.executable, ADMIT, "--via", "cmd:" + self.runner, "--schema", schema, "--guests", self.guests, *args]
+        cmd = [sys.executable, ADMIT, "--via", "cmd:" + ('"%s"' % self.runner if WINDOWS else self.runner), "--schema", schema, "--guests", self.guests, *args]
         return subprocess.run(cmd, input=stdin, capture_output=True, text=True, env=e, timeout=60)
 
     def guest_list(self):
@@ -69,7 +88,8 @@ class AdmitTests(unittest.TestCase):
         self.assertIn("'oabc1234'", sql)
         self.assertIn(HASH, sql)
         self.assertEqual(self.guest_list(), "oabc1234\n")
-        self.assertEqual(stat.S_IMODE(os.stat(self.guests).st_mode), 0o600)
+        if not WINDOWS:
+            self.assertEqual(stat.S_IMODE(os.stat(self.guests).st_mode), 0o600)
         open(self.log, "w").close()
         r = self.run_admit("admit", "oabc1234", stdin=GUEST_PW + "\n")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -122,7 +142,7 @@ class AdmitTests(unittest.TestCase):
         self.assertIn("unknown placeholder {{nope}}", r.stderr)
 
     def test_environment_replaces_arguments_and_generic_schema_works(self):
-        env = dict(os.environ, FAKE_LOG=self.log, M2PLAY_ADMIT_VIA="cmd:" + self.runner,
+        env = dict(os.environ, FAKE_LOG=self.log, M2PLAY_ADMIT_VIA="cmd:" + ('"%s"' % self.runner if WINDOWS else self.runner),
                    M2PLAY_ADMIT_SCHEMA=os.path.join(SCHEMAS, "generic-example.sql.txt"), M2PLAY_ADMIT_GUESTS=self.guests)
         r = subprocess.run([sys.executable, ADMIT, "admit", "oabc1234"], input=GUEST_PW, capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -135,6 +155,8 @@ class AdmitTests(unittest.TestCase):
         r = subprocess.run(base + ["--via", "stackctl:/x/stack.toml", "admit", "oabc1234"], input=GUEST_PW, capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("ARGS -c /x/stack.toml db sql", self.logged())
+        if WINDOWS:   # a docker stand-in needs to be found by name on PATH: only .exe files are, so this part runs on POSIX only
+            return
         self.fake("docker", os.path.join(self.dir, "bin"))
         env["PATH"] = os.path.join(self.dir, "bin") + os.pathsep + env["PATH"]
         r = subprocess.run(base + ["--via", "docker:db-1", "revoke", "oabc1234"], capture_output=True, text=True, env=env)

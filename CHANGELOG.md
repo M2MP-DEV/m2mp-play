@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and the proj
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
+### Changed
+- `secure/` takes libsodium only from a target `m2mp::sodium`, from `M2PLAY_SODIUM_DIR` or from the system (pkg-config), and stops with a clear message when there is none; it no longer looks into a folder outside this repository.
+- Documentation: the build and test commands of `secure/` run from the root of this repository; no page points to files outside it any more; `NOTICE` names libsodium as a separately installed component; small wording fixes.
+- README: links M2MP – Native MultiOS directly, now that it is published.
+
+### Fixed
+- `test_companion.py`: the stand-in game ports are taken from free ports on 127.0.0.1 instead of the fixed 21000 and 23000; with a game server running on the same machine the guest tunnel could not listen there and the test failed.
+- `secure/`: no gcc warning about the unused result of `sodium_init()` any more.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

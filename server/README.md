@@ -45,6 +45,9 @@ M2PLAY_ADMIT_GUESTS=/srv/game/m2play-guests.txt \
 python3 companion/m2play_companion.py run ... --admit cmd:/opt/m2play/server/m2play-admit
 ```
 
+On Windows start the companion with `--admit cmd:<folder>\server\m2play-admit.cmd` (a program without an extension cannot be
+started there) and set the three variables with `set` or `$env:`. `--via cmd:` keeps backslashes in paths there.
+
 (`M2PLAY_ADMIT_DEBUG=1` shows the error text of the database client.)
 
 ## Safety

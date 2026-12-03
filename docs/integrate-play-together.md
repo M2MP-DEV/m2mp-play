@@ -20,6 +20,24 @@ live game server are marked as such. Nothing here depends on the engine family.
 | Guest | A game client that can connect to `127.0.0.1` with a port you choose. |
 | Scripts (second path) | The client's Python is 2.7; the files in `client/python` also run on Python 3. |
 
+## Windows notes (path A)
+
+Tried on Windows 11 with Python 3.13 (not against a live game server):
+
+* Use `python` or `py -3` where this page says `python3` (`python3` on Windows is often only a Store stub). Environment
+  variables are set with `set NAME=value` (cmd) or `$env:NAME = "value"` (PowerShell) before the command, one per line;
+  the `\` line continuation of the examples does not exist there.
+* The companion starts the `--admit` program itself, without a shell, so a file without an extension cannot be started.
+  Use `--admit cmd:<folder>\server\m2play-admit.cmd` (a small starter that runs `m2play-admit` with `py -3` or `python`).
+  Inside `m2play-admit --via cmd:<program>` backslashes in paths are kept, and double quotes group a path with spaces:
+  `--via cmd:"<MariaDB folder>\bin\mariadb.exe" -uroot -N -B`.
+* The secure channel library is built with CMake and MSVC (`cmake -S secure -B <build>`, then `cmake --build <build>
+  --config Release`); point `M2PLAY_SECURE_LIB` to `<build>\Release\m2play_secure_c.dll`. Without it the secure tunnel
+  tests are skipped, and `setup` and `register` still need libsodium (`M2PLAY_LIBSODIUM`, or `libsodium.dll` beside the companion).
+* `tests/run_all.sh` needs a POSIX shell (Git Bash) and does not find a DLL in the `Release` folder of an MSVC build; run
+  the three test commands of its last lines by hand instead. The tests that start the matchmaking service (a shell script
+  with `php` or Docker) are skipped on Windows.
+
 ## Path A: no engine change
 
 ### Step A1: set up and register (host and guest)
@@ -128,7 +146,7 @@ else is needed. Otherwise replace single names before the first window is loaded
 **Where.** `serverinfo.py`: the list is built by `__AddServerToServerList(server_data)`; search for `auth_base_port`.
 
 **How.** Add a second dictionary with `host` `127.0.0.1`, the host game's auth and channel ports (the companion forwards
-exactly these) and a name such as `Play together`. Your own example, after the existing entry:
+exactly these) and a name such as `Play together`. Example (place it after your existing entry):
 
     SERVER_COOP = dict(EXISTING_ENTRY)          # copy the dictionary your list already uses
     SERVER_COOP.update(name="Play together", host="127.0.0.1")   # then set the two ports to the host game's

@@ -1,7 +1,7 @@
 # Matchmaking service
 
-A small PHP 8 service that lets players find each other and set up a connection without port forwarding. It runs on plain web
-space (PDO with SQLite or MySQL/MariaDB, the `sodium` extension), needs no daemon and is independent of the game server source.
+A small PHP 8 service that lets players find each other and set up a connection without port forwarding. It runs on standard web
+hosting (PDO with SQLite or MySQL/MariaDB, the `sodium` extension), needs no daemon and is independent of the game server source.
 The companion in `../companion` talks to it; the game channel itself is end-to-end encrypted, the service only sees tunnel traffic.
 
 Every operator runs their own instance. The project does not run or recommend a public service.
@@ -65,7 +65,7 @@ tools/start-local.sh [port] [data-folder]
 ```
 
 Starts the service on 127.0.0.1 with SQLite, creates the service key and prints `service_url=` and `service_key=` (the public key
-that companions pin). It uses the Docker image `dev-php` (any PHP 8 image with `sodium` and `pdo_sqlite`, set `M2PLAY_PHP_IMAGE`)
+that companions pin). It uses a local Docker image (default `dev-php:latest`; any PHP 8 image with `sodium` and `pdo_sqlite` via `M2PLAY_PHP_IMAGE`)
 or a local `php` binary. Nothing is downloaded.
 
 Tests: `php tests/service_test.php`. The clock of the service is injectable (`$GLOBALS['m2play_clock']`), so tests do not wait.
@@ -73,7 +73,7 @@ Tests: `php tests/service_test.php`. The clock of the service is injectable (`$G
 
 ## Deployment
 
-1. Copy `src/` and `public/index.php` to the server. Only `public/` may be reachable from the web; point all requests to `index.php`
+1. Copy `src/`, `public/index.php`, `config.example.php` and `tools/keygen.php` to the server. Only `public/` may be web-accessible; point all requests to `index.php`
    (`FallbackResource` or a rewrite rule). Keep `src/`, the data folder and `config.php` outside the web root.
 2. Copy `config.example.php` to `config.php`, set database, `public_url` and `require_https` (serve only over HTTPS).
 3. Create the tables: SQLite with `'auto_schema' => true`, or for MySQL/MariaDB run `src/schema.mysql.sql.txt` once.

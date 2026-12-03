@@ -8,7 +8,7 @@ The windows of Play Together inside the game client: "Play online" (host a game,
 | `python/uionline.py` | The "Play online" window. Imports only `m2play_host`. |
 | `python/uiinvite.py` | The "Share the invite" window. Imports only `m2play_host`. |
 | `python/m2play_style.py` | Default frame and button, drawn with plain bars (no picture files). |
-| `python/online_text.py` | English texts. `SetTexts()` and `SetLookup()` add other languages. |
+| `python/online_text.py` | English UI strings. `SetTexts()` and `SetLookup()` add other languages. |
 | `tests/test_windows.py` | Test with a fake host, no game client: `python2.7 tests/test_windows.py`. |
 
 Copy the five files in `python/` into the client's script folder (the one that holds `ui.py`; with packed scripts, into the pack that holds it). They are a flat set of modules, no folders.
@@ -31,7 +31,7 @@ import uionline        # only after Configure: the windows derive their classes 
 
 | Group | Names |
 |---|---|
-| Classes | `RootWindow` (default `ui.ScriptWindow`), `Frame`, `ActionButton` (default `m2play_style`), `MemFunc` (`ui.__mem_func__`), `WindowDestroy` (`ui.WindowDestroy`) |
+| Classes | `RootWindow` (default `ui.ScriptWindow`), `Frame`, `ActionButton` (defaults `m2play_style.Frame` and `m2play_style.ActionButton`), `MemFunc` (`ui.__mem_func__`), `WindowDestroy` (`ui.WindowDestroy`) |
 | Widgets | `NewBoard`, `NewText`, `NewFrame`, `NewEdit`, `NewButton`, `NewBar`. The defaults build them from `Frame`, `ActionButton` and `ui`, so replacing the two classes is usually enough for the look. |
 | Environment | `Time()`, `CopyToClipboard(text)`, `Connect(address, port)`, `ChatLine(text)`, `TravelWindow()` |
 | Texts | `Text(key, *args)`, `Has(key)`. Default: `online_text` (English). |
@@ -40,7 +40,6 @@ import uionline        # only after Configure: the windows derive their classes 
 
 Other languages: `online_text.SetTexts({"title": "...", ...})` replaces single texts, `online_text.SetLookup(function)` asks your own text system first (`function(key)` returns a text or `None`). Or replace `Text` and `Has` in the host as above.
 
-Reference host files: M2MP's own is `client/packs/root/m2mp_playhost.py` in the M2MP repository (its look and 17 languages).
 
 ## Entry points (all optional)
 
@@ -58,4 +57,4 @@ The step-by-step guide for a foreign source (`docs/integrate-play-together.md`) 
 
 ## Pack build
 
-M2MP lays the five files into its `root` pack through `m2pack build ... --add extern/m2play/client/python` (see `tools/mac/build-packs.sh` and `tools/build-all.ps1`).
+Add the five files from `client/python` to the pack the client loads its root scripts from (in the classic client the `root` pack), with the pack tool of your client.

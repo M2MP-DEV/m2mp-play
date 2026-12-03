@@ -2,9 +2,10 @@
 # Copyright (c) 2026 M2MP and contributors
 #
 # Secure channel (Noise NX, X25519, ChaCha20-Poly1305): C++ library, C API as a shared library, tests.
-#   cmake -S extern/m2play/secure -B build/secure && cmake --build build/secure && ctest --test-dir build/secure
-# libsodium: an existing target m2mp::sodium is used (the M2MP build provides it); else M2PLAY_SODIUM_DIR (a folder
-# with a CMakeLists.txt that defines it); else the libsodium found by pkg-config.
+#   cmake -S secure -B build/secure && cmake --build build/secure && ctest --test-dir build/secure
+# libsodium: an existing target m2mp::sodium is used (a project that includes this folder may define it); else
+# M2PLAY_SODIUM_DIR (a folder with a CMakeLists.txt that defines it); else the system libsodium found by pkg-config,
+# and the configuration stops with a clear message when there is none.
 cmake_minimum_required(VERSION 3.20)
 if(NOT PROJECT_NAME)
   project(m2play_secure LANGUAGES C CXX)
@@ -17,14 +18,17 @@ endif()
 
 if(NOT TARGET m2mp::sodium)
   set(M2PLAY_SODIUM_DIR "" CACHE PATH "folder whose CMakeLists.txt defines the target m2mp::sodium")
-  if(NOT M2PLAY_SODIUM_DIR AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party/libsodium/CMakeLists.txt)
-    set(M2PLAY_SODIUM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../third_party/libsodium)
-  endif()
   if(M2PLAY_SODIUM_DIR)
     add_subdirectory(${M2PLAY_SODIUM_DIR} ${CMAKE_CURRENT_BINARY_DIR}/libsodium)
   else()
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+      pkg_check_modules(SODIUM IMPORTED_TARGET libsodium)
+    endif()
+    if(NOT SODIUM_FOUND)
+      message(FATAL_ERROR "libsodium not found: install it (pkg-config libsodium), or set M2PLAY_SODIUM_DIR to a folder "
+                          "whose CMakeLists.txt defines the target m2mp::sodium")
+    endif()
     add_library(m2mp::sodium ALIAS PkgConfig::SODIUM)
   endif()
 endif()

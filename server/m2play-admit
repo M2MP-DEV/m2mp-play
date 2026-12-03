@@ -118,7 +118,10 @@ def make_runner(via):
             raise AdmitError("stackctl not found (put it on PATH or set M2PLAY_STACKCTL)")
         return Runner([tool] + (["-c", arg] if arg else []) + ["db", "sql"])
     if kind == "cmd":
-        command = shlex.split(arg)
+        if os.name == "nt":   # backslashes of Windows paths are not escapes; quotes still group words
+            command = [w[1:-1] if len(w) > 1 and w[0] == w[-1] and w[0] in "\"'" else w for w in shlex.split(arg, posix=False)]
+        else:
+            command = shlex.split(arg)
         if not command:
             raise AdmitError("--via cmd: needs a program")
         return Runner(command)

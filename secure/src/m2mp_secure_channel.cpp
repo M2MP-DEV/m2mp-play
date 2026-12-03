@@ -110,7 +110,9 @@ namespace m2mp::secure
 
 	void RandomBytes(void* out, size_t n)
 	{
-		(void)sodium_init();	// idempotent; picks the best random source
+		// idempotent; picks the best random source. A failed init leaves randombytes on its built-in source, so the
+		// result is not needed here (gcc ignores a (void) cast on warn_unused_result).
+		if (sodium_init() < 0) {}
 		randombytes_buf(out, n);
 	}
 

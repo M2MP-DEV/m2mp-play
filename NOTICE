@@ -6,4 +6,5 @@ This product is released under the MIT licence (see LICENSE).
 This project is independent. It is not affiliated with or endorsed by the owners of Metin2, and it contains no source code,
 data or assets of Metin2 or of any server or client derived from it.
 
-Third-party components bundled in this release: none.
+Third-party components bundled in this release: none. Components used with this project are installed
+separately and keep their own licences (for example libsodium, ISC licence).
